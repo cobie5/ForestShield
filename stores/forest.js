@@ -115,6 +115,11 @@ export const useForestStore = defineStore("forest", {
     },
     async init() {
       try {
+        // Capture callback errors before Supabase initializes and cleans the URL.
+        const callback = new URL(location.href);
+        const callbackFragment = new URLSearchParams(callback.hash.slice(1));
+        const callbackError = callback.searchParams.get("error_code") || callbackFragment.get("error_code") || callback.searchParams.get("error") || callbackFragment.get("error");
+        const callbackDescription = callback.searchParams.get("error_description") || callbackFragment.get("error_description");
         const api = auth();
         api.onAuthStateChange((event, session) => {
           if (event === "PASSWORD_RECOVERY" && session?.user?.id) {
@@ -147,12 +152,14 @@ export const useForestStore = defineStore("forest", {
           const url = new URL(location.href);
           const fragment = new URLSearchParams(url.hash.slice(1));
           const authError =
-            url.searchParams.get("error_code") || fragment.get("error_code");
-          if (authError || url.searchParams.has("code")) {
+            callbackError || url.searchParams.get("error_code") || fragment.get("error_code");
+          if (authError || callbackDescription || callback.searchParams.has("code") || url.searchParams.has("code")) {
             this.problem =
               authError === "otp_expired"
                 ? "This email link expired or was already used. Request a new confirmation or password reset email."
-                : "Open the email link in the same browser where you requested it. If it no longer works, request a new link.";
+                : callbackDescription
+                  ? "Sign-in could not be completed: " + callbackDescription.slice(0, 300)
+                  : "Sign-in could not be completed. Retry Google sign-in or open the email link in the same browser where you requested it.";
             for (const key of [
               "code",
               "error",
@@ -160,7 +167,7 @@ export const useForestStore = defineStore("forest", {
               "error_description",
             ])
               url.searchParams.delete(key);
-            if (fragment.has("error_code")) url.hash = "";
+            if (fragment.has("error_code") || fragment.has("error") || fragment.has("error_description")) url.hash = "";
             history.replaceState(history.state, "", url);
           }
         }
