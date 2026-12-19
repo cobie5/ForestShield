@@ -47,7 +47,9 @@ export async function review(i, photo) {
     body: JSON.stringify({
       model,
       temperature: 0,
-      max_tokens: 450,
+      reasoning_effort: "none",
+      response_format: { type: "json_object" },
+      max_completion_tokens: 700,
       messages: [
         {
           role: "system",
@@ -58,7 +60,11 @@ export async function review(i, photo) {
       ],
     }),
   });
-  if (!r.ok) throw Error("Groq unavailable");
+  if (!r.ok) {
+    if (r.status === 429) throw Error("Groq rate limit reached");
+    if (r.status === 401 || r.status === 403) throw Error("Groq API credentials are invalid or not permitted");
+    throw Error("Groq unavailable");
+  }
   return {
     ...validateReview((await r.json()).choices[0].message.content),
     model,
